@@ -1,8 +1,14 @@
 import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
-import { getStoredAdminHash, setStoredAdminHash } from './store.ts';
+import { getStoredAdminHash, refreshAdminHashFromUpstash, setStoredAdminHash } from './store.ts';
 
 const EPHEMERAL_SECRET = crypto.randomBytes(32);
+
+let claimedAdminHash: string | null = null;
+
+function getEffectiveClaimedHash(): string | null {
+  return claimedAdminHash || getStoredAdminHash();
+}
 
 function getSigningKey(): Buffer {
   const envSecret = process.env.SESSION_SECRET?.trim();
@@ -13,13 +19,19 @@ function getSigningKey(): Buffer {
   if (envPasscode) {
     return crypto.createHash('sha256').update(`owner-session-v1:${envPasscode}`).digest();
   }
+  const upstashToken = (process.env.UPSTASH_REDIS_REST_TOKEN || '')
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .replace(/^Bearer\s+/i, '')
+    .trim();
+  if (upstashToken) {
+    return crypto.createHash('sha256').update(`owner-session-upstash-v1:${upstashToken}`).digest();
+  }
+  const claimedHash = getEffectiveClaimedHash();
+  if (claimedHash) {
+    return crypto.createHash('sha256').update(`owner-session-hash-v1:${claimedHash}`).digest();
+  }
   return EPHEMERAL_SECRET;
-}
-
-let claimedAdminHash: string | null = null;
-
-function getEffectiveClaimedHash(): string | null {
-  return claimedAdminHash || getStoredAdminHash();
 }
 
 function hashPasscode(passcode: string, saltHex?: string): string {
@@ -42,8 +54,11 @@ function getEnvPasscode(): string {
   return (process.env.ADMIN_PASSCODE || '').trim();
 }
 
-export function getAdminAuthStatus() {
+export async function getAdminAuthStatus() {
   const hasEnv = Boolean(getEnvPasscode());
+  if (!hasEnv && !getEffectiveClaimedHash()) {
+    await refreshAdminHashFromUpstash();
+  }
   const needsSetup = !hasEnv && !getEffectiveClaimedHash();
   return {
     needsSetup,
@@ -57,6 +72,9 @@ export async function bootstrapAdminPasscode(
   if (getEnvPasscode()) {
     return { ok: false, status: 403, error: 'Admin passcode is already configured via environment secret.' };
   }
+  if (!getEffectiveClaimedHash()) {
+    await refreshAdminHashFromUpstash();
+  }
   if (getEffectiveClaimedHash()) {
     return { ok: false, status: 409, error: 'Admin passcode has already been claimed. Please sign in.' };
   }
@@ -69,12 +87,15 @@ export async function bootstrapAdminPasscode(
   return { ok: true };
 }
 
-export function verifyAdminPasscode(passcode: string): boolean {
+export async function verifyAdminPasscode(passcode: string): Promise<boolean> {
   const envPasscode = getEnvPasscode();
   if (envPasscode) {
     const a = crypto.createHash('sha256').update(passcode).digest();
     const b = crypto.createHash('sha256').update(envPasscode).digest();
     return crypto.timingSafeEqual(a, b);
+  }
+  if (!getEffectiveClaimedHash()) {
+    await refreshAdminHashFromUpstash();
   }
   const hash = getEffectiveClaimedHash();
   if (!hash) return false;

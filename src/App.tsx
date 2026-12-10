@@ -370,7 +370,6 @@ export default function App() {
           signal: controller.signal,
         });
         if (res.status === 401) {
-          setOwnerToken(null);
           return;
         }
         if (!res.ok || cancelled) return;

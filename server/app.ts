@@ -594,9 +594,9 @@ export function createApiApp(): express.Express {
     return res.status(200).json({ success: true, id: saved.id });
   });
 
-  app.get('/api/admin/status', (_req, res) => {
+  app.get('/api/admin/status', async (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    res.status(200).json(getAdminAuthStatus());
+    res.status(200).json(await getAdminAuthStatus());
   });
 
   app.get('/api/admin/events', requireAdmin, async (req, res) => {
@@ -634,9 +634,9 @@ export function createApiApp(): express.Express {
     return res.status(200).json({ success: true, token });
   });
 
-  app.post('/api/admin/login', (req, res) => {
+  app.post('/api/admin/login', async (req, res) => {
     const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
-    if (!passcode || !verifyAdminPasscode(passcode)) {
+    if (!passcode || !(await verifyAdminPasscode(passcode))) {
       return res.status(401).json({ error: 'Invalid admin passcode.' });
     }
     const token = issueAdminToken();

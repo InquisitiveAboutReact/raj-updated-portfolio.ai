@@ -594,6 +594,18 @@ export async function setStoredAdminHash(hash: string): Promise<void> {
   }
 }
 
+export async function refreshAdminHashFromUpstash(): Promise<void> {
+  if (!getUpstashConfig()) return;
+  try {
+    const raw = await upstashCommand(['GET', LIVE_KEYS.adminHash]);
+    if (typeof raw === 'string' && raw.includes(':')) {
+      persistedAdminHash = raw;
+    }
+  } catch {
+    // ignore transient Upstash error
+  }
+}
+
 /* ---------- Analytics & Insights Mutations ---------- */
 
 export async function incrementMetric(
