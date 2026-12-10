@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   ArrowUpRight,
@@ -789,6 +790,7 @@ export default function App() {
           theme={theme}
           onToggleTheme={toggleTheme}
         />
+        <Analytics />
       </div>
     </MotionConfig>
   );
