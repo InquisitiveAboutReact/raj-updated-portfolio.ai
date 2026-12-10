@@ -1,0 +1,10 @@
+{
+  "name": "Raja Chatterjee — Enterprise AI & Delivery Intelligence",
+  "description": "AI-powered technical delivery portfolio, personalized recruiter analytics dashboard, grounded RAG copilot, live JD skill matcher, and MCP server explorer.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

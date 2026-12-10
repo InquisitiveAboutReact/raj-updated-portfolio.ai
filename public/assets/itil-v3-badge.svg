@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 220" width="260" height="220" role="img" aria-label="AXELOS ITIL v3 Foundation Certification">
+  <defs>
+    <linearGradient id="itilBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6B21A8" />
+      <stop offset="100%" stop-color="#3B0764" />
+    </linearGradient>
+    <linearGradient id="itilGold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FDE047" />
+      <stop offset="100%" stop-color="#D97706" />
+    </linearGradient>
+  </defs>
+
+  <!-- Outer Seal -->
+  <circle cx="130" cy="110" r="94" fill="url(#itilBg)" stroke="url(#itilGold)" stroke-width="5" />
+  <circle cx="130" cy="110" r="82" fill="none" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="1.5" stroke-dasharray="4 3" />
+
+  <!-- Top Issuer -->
+  <text x="130" y="54" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" letter-spacing="2.5" fill="#FDE68A">
+    AXELOS
+  </text>
+
+  <!-- Center Wordmark -->
+  <text x="130" y="102" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="40" font-weight="800" letter-spacing="2" fill="#FFFFFF">
+    ITIL<tspan font-size="14" baseline-shift="super" fill="#FDE68A">®</tspan>
+  </text>
+
+  <!-- Ribbon Banner -->
+  <rect x="52" y="114" width="156" height="28" rx="14" fill="#14B8A6" />
+  <text x="130" y="132" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="800" letter-spacing="1.4" fill="#042F2E">
+    V3 FOUNDATION
+  </text>
+
+  <text x="130" y="162" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10.5" font-weight="600" letter-spacing="0.8" fill="#E9D5FF">
+    IT SERVICE MANAGEMENT
+  </text>
+  <text x="130" y="179" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10" font-weight="500" fill="#DDD6FE">
+    CERTIFIED
+  </text>
+</svg>

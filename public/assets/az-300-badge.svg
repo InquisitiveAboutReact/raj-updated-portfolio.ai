@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 220" width="260" height="220" role="img" aria-label="Microsoft Certified AZ-300 Azure Architect Technologies">
+  <defs>
+    <linearGradient id="azGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0078D4" />
+      <stop offset="100%" stop-color="#004E8C" />
+    </linearGradient>
+    <linearGradient id="azRim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#50E6FF" />
+      <stop offset="100%" stop-color="#0078D4" />
+    </linearGradient>
+  </defs>
+  <!-- Shield / Hexagon Body -->
+  <path d="M130 12 L214 48 L214 128 C214 168 176 196 130 210 C84 196 46 168 46 128 L46 48 Z" fill="url(#azGrad)" stroke="url(#azRim)" stroke-width="5" />
+  <path d="M130 22 L204 54 L204 126 C204 160 170 185 130 198 C90 185 56 160 56 126 L56 54 Z" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1.5" />
+
+  <!-- Microsoft 4-pane Logo -->
+  <g transform="translate(115, 34)">
+    <rect x="0" y="0" width="13" height="13" fill="#F25022" />
+    <rect x="16" y="0" width="13" height="13" fill="#7FBA00" />
+    <rect x="0" y="16" width="13" height="13" fill="#00A4EF" />
+    <rect x="16" y="16" width="13" height="13" fill="#FFB900" />
+  </g>
+
+  <text x="130" y="84" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" letter-spacing="1.8" fill="#E0F2FE">
+    MICROSOFT
+  </text>
+  <text x="130" y="102" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="1.4" fill="#FFFFFF">
+    CERTIFIED
+  </text>
+
+  <!-- Ribbon Divider -->
+  <rect x="66" y="114" width="128" height="28" rx="4" fill="#0F172A" fill-opacity="0.45" stroke="#50E6FF" stroke-opacity="0.55" stroke-width="1" />
+  <text x="130" y="133" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="800" letter-spacing="1.2" fill="#50E6FF">
+    AZ-300
+  </text>
+
+  <text x="130" y="160" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#FFFFFF">
+    Azure Architect
+  </text>
+  <text x="130" y="175" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="500" fill="#BAE6FD">
+    Technologies
+  </text>
+</svg>
