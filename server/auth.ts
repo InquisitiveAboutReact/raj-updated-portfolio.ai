@@ -51,7 +51,9 @@ export function getAdminAuthStatus() {
   };
 }
 
-export function bootstrapAdminPasscode(passcode: string): { ok: true } | { ok: false; status: number; error: string } {
+export async function bootstrapAdminPasscode(
+  passcode: string
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
   if (getEnvPasscode()) {
     return { ok: false, status: 403, error: 'Admin passcode is already configured via environment secret.' };
   }
@@ -63,7 +65,7 @@ export function bootstrapAdminPasscode(passcode: string): { ok: true } | { ok: f
   }
   const hash = hashPasscode(passcode);
   claimedAdminHash = hash;
-  setStoredAdminHash(hash);
+  await setStoredAdminHash(hash);
   return { ok: true };
 }
 

@@ -606,6 +606,7 @@ export function OwnerInboxModal({
   onTogglePush,
   onSendTestNotification,
   onUnreadCountChange,
+  syncTick = 0,
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -616,6 +617,7 @@ export function OwnerInboxModal({
   onTogglePush: () => void;
   onSendTestNotification: () => void;
   onUnreadCountChange: (count: number) => void;
+  syncTick?: number;
 }) {
   const [needsSetup, setNeedsSetup] = useState<boolean>(false);
   const [passcodeInput, setPasscodeInput] = useState('');
@@ -648,7 +650,7 @@ export function OwnerInboxModal({
   const loadAdminStatusAndMessages = async (tokenOverride?: string | null) => {
     const activeToken = tokenOverride ?? authToken;
     try {
-      const statusRes = await fetch('/api/admin/status');
+      const statusRes = await fetch('/api/admin/status', { cache: 'no-store' });
       const statusData = await statusRes.json();
       setNeedsSetup(Boolean(statusData.needsSetup));
     } catch {
@@ -661,6 +663,7 @@ export function OwnerInboxModal({
     try {
       const res = await fetch('/api/contact/messages', {
         headers: { Authorization: `Bearer ${activeToken}` },
+        cache: 'no-store',
       });
       if (res.status === 401) {
         onAuthTokenChange(null);
@@ -684,7 +687,7 @@ export function OwnerInboxModal({
     if (isOpen) {
       loadAdminStatusAndMessages();
     }
-  }, [isOpen]);
+  }, [isOpen, syncTick]);
 
   const handleAdminSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

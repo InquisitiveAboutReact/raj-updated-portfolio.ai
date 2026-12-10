@@ -194,16 +194,17 @@ function loadPersistedMessages(): ContactMessage[] {
   }
 }
 
-function savePersistedMessages(items: ContactMessage[]) {
+async function savePersistedMessages(items: ContactMessage[]): Promise<void> {
   try {
-    if (!MESSAGES_FILE.startsWith(DATA_DIR + path.sep)) return;
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    fs.writeFileSync(MESSAGES_FILE, JSON.stringify(items.slice(0, 50), null, 2), 'utf8');
+    if (MESSAGES_FILE.startsWith(DATA_DIR + path.sep)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      fs.writeFileSync(MESSAGES_FILE, JSON.stringify(items.slice(0, 50), null, 2), 'utf8');
+    }
   } catch {
-    // Non-fatal persistence fallback
+    // Non-fatal persistence fallback (expected on read-only serverless filesystems)
   }
   if (getUpstashConfig()) {
-    void upstashCommand(['SET', LIVE_KEYS.messages, JSON.stringify(items.slice(0, 50))]);
+    await upstashCommand(['SET', LIVE_KEYS.messages, JSON.stringify(items.slice(0, 50))]);
   }
 }
 
@@ -586,22 +587,26 @@ export function getStoredAdminHash(): string | null {
   return persistedAdminHash;
 }
 
-export function setStoredAdminHash(hash: string) {
+export async function setStoredAdminHash(hash: string): Promise<void> {
   persistedAdminHash = hash;
   if (getUpstashConfig()) {
-    void upstashCommand(['SET', LIVE_KEYS.adminHash, hash]);
+    await upstashCommand(['SET', LIVE_KEYS.adminHash, hash]);
   }
 }
 
 /* ---------- Analytics & Insights Mutations ---------- */
 
-export function incrementMetric(metric: string, value?: number | null, queryText?: string) {
+export async function incrementMetric(
+  metric: string,
+  value?: number | null,
+  queryText?: string
+): Promise<void> {
   if (metric === 'scrollDepthScore' && typeof value === 'number' && Number.isFinite(value)) {
     const score = Math.round(Math.min(100, Math.max(0, value)));
     analyticsState.totalScrollScore += score;
     analyticsState.scrollSubmissions += 1;
     if (getUpstashConfig()) {
-      void upstashPipeline([
+      await upstashPipeline([
         ['INCRBY', LIVE_KEYS.totalScrollScore, score],
         ['INCR', LIVE_KEYS.scrollSubmissions],
       ]);
@@ -621,7 +626,11 @@ export function incrementMetric(metric: string, value?: number | null, queryText
       if (queryText) {
         analyticsState.recentQueries = [queryText, ...analyticsState.recentQueries].slice(0, 5);
         if (getUpstashConfig()) {
-          void upstashCommand(['SET', LIVE_KEYS.recentQueries, JSON.stringify(analyticsState.recentQueries)]);
+          await upstashCommand([
+            'SET',
+            LIVE_KEYS.recentQueries,
+            JSON.stringify(analyticsState.recentQueries),
+          ]);
         }
       }
       break;
@@ -674,7 +683,7 @@ export function incrementMetric(metric: string, value?: number | null, queryText
   }
 
   if (redisKey && getUpstashConfig()) {
-    void upstashCommand(['INCR', redisKey]);
+    await upstashCommand(['INCR', redisKey]);
   }
 }
 
@@ -764,12 +773,12 @@ export function getAnalyticsDashboard(startDate?: string, endDate?: string) {
   };
 }
 
-export function recordJdStats(result: {
+export async function recordJdStats(result: {
   score: number;
   verdict: string;
   matchedSkills?: Array<{ skill: string }>;
   gaps?: Array<{ skill: string }>;
-}) {
+}): Promise<void> {
   analyticsState.jdMatchExecuted += 1;
   jdInsightsState.total += 1;
   jdInsightsState.verdicts[result.verdict] = (jdInsightsState.verdicts[result.verdict] || 0) + 1;
@@ -810,7 +819,7 @@ export function recordJdStats(result: {
   ]);
 
   if (getUpstashConfig()) {
-    void upstashPipeline(pipeCmds);
+    await upstashPipeline(pipeCmds);
   }
 }
 
@@ -855,7 +864,9 @@ export function getRecruiterInsights() {
   };
 }
 
-export function addFeedback(entry: Omit<FeedbackEntry, 'id' | 'timestamp'>) {
+export async function addFeedback(
+  entry: Omit<FeedbackEntry, 'id' | 'timestamp'>
+): Promise<FeedbackEntry> {
   const item: FeedbackEntry = {
     id: `fb_${Date.now()}`,
     type: entry.type || 'General Feedback',
@@ -866,7 +877,7 @@ export function addFeedback(entry: Omit<FeedbackEntry, 'id' | 'timestamp'>) {
   feedbackEntries.unshift(item);
   if (feedbackEntries.length > 50) feedbackEntries.length = 50;
   if (getUpstashConfig()) {
-    void upstashPipeline([
+    await upstashPipeline([
       ['LPUSH', LIVE_KEYS.feedback, JSON.stringify(item)],
       ['LTRIM', LIVE_KEYS.feedback, 0, 49],
     ]);
@@ -882,17 +893,21 @@ export function getStatus() {
   return globalStatus;
 }
 
-export function setStatus(next: { status: string; updatedAt: number; ttlHours: number }) {
+export async function setStatus(next: { status: string; updatedAt: number; ttlHours: number }) {
   globalStatus = next;
   if (getUpstashConfig()) {
-    void upstashCommand(['SET', LIVE_KEYS.globalStatus, JSON.stringify(globalStatus)]);
+    await upstashCommand(['SET', LIVE_KEYS.globalStatus, JSON.stringify(globalStatus)]);
   }
   return globalStatus;
 }
 
-export function addContactMessage(entry: { name: string; message: string }) {
+export async function addContactMessage(entry: {
+  name: string;
+  message: string;
+}): Promise<ContactMessage> {
+  await refreshOwnerInboxFromUpstash();
   const item: ContactMessage = {
-    id: `msg_${Date.now()}`,
+    id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     name: entry.name,
     message: entry.message,
     timestamp: new Date().toISOString(),
@@ -902,7 +917,7 @@ export function addContactMessage(entry: { name: string; message: string }) {
   if (contactMessages.length > 50) {
     contactMessages.length = 50;
   }
-  savePersistedMessages(contactMessages);
+  await savePersistedMessages(contactMessages);
 
   for (const listener of contactListeners) {
     try {
@@ -922,23 +937,29 @@ export function getContactMessageById(id: string) {
   return contactMessages.find((m) => m.id === id) || null;
 }
 
-export function markContactMessageRead(id: string, read: boolean) {
+export async function markContactMessageRead(id: string, read: boolean): Promise<ContactMessage | null> {
+  await refreshOwnerInboxFromUpstash();
   const found = contactMessages.find((m) => m.id === id);
   if (!found) return null;
   found.read = read;
-  savePersistedMessages(contactMessages);
+  await savePersistedMessages(contactMessages);
   return found;
 }
 
-export function deleteContactMessage(id: string) {
+export async function deleteContactMessage(id: string): Promise<boolean> {
+  await refreshOwnerInboxFromUpstash();
   const idx = contactMessages.findIndex((m) => m.id === id);
   if (idx === -1) return false;
   contactMessages.splice(idx, 1);
-  savePersistedMessages(contactMessages);
+  await savePersistedMessages(contactMessages);
   return true;
 }
 
-export function addChatLog(entry: { question: string; answer: string; isFallback?: boolean }) {
+export async function addChatLog(entry: {
+  question: string;
+  answer: string;
+  isFallback?: boolean;
+}): Promise<ChatLogEntry> {
   const item: ChatLogEntry = {
     id: `chat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     question: entry.question,
@@ -951,7 +972,7 @@ export function addChatLog(entry: { question: string; answer: string; isFallback
   savePersistedChatLogsLocally(chatLogs);
 
   if (getUpstashConfig()) {
-    void upstashPipeline([
+    await upstashPipeline([
       ['LPUSH', LIVE_KEYS.chatLogs, JSON.stringify(item)],
       ['LTRIM', LIVE_KEYS.chatLogs, 0, 49],
     ]);

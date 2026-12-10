@@ -28,6 +28,8 @@ import {
   getRecruiterInsights,
   getStatus,
   incrementMetric,
+  initStore,
+  isUpstashConfigured,
   listChatLogs,
   listContactMessages,
   listFeedback,
@@ -40,7 +42,11 @@ import {
 import { CERTIFICATIONS, RAJA_PROFILE, type VisitorPersona } from '../src/data/portfolioData.ts';
 
 function validateSafeHttpsUrl(raw: string): URL | null {
-  const trimmed = raw.trim().replace(/^["']|["']$/g, '').trim();
+  const trimmed = raw
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .replace(/(?:\\r|\\n)+$/g, '')
+    .trim();
   if (!trimmed) return null;
   try {
     const parsed = new URL(trimmed);
@@ -71,41 +77,50 @@ async function dispatchOptionalPushWebhook(entry: {
   message: string;
   timestamp: string;
 }) {
-  const parsed = validateSafeHttpsUrl(process.env.PUSH_WEBHOOK_URL || '');
+  const rawWebhook = (process.env.PUSH_WEBHOOK_URL || process.env.SLACK_WEBHOOK_URL || '').trim();
+  const parsed = validateSafeHttpsUrl(rawWebhook);
   if (!parsed) return;
   try {
     const preview = entry.message.length > 160 ? `${entry.message.slice(0, 160)}...` : entry.message;
     const host = parsed.hostname.toLowerCase();
+    const signal = AbortSignal.timeout(5000);
 
-    if (host.includes('slack.com')) {
+    let webhookRes: Response;
+    if (host.includes('slack.com') || host.includes('slack-gov.com')) {
       const compactPreview = preview.replace(/\s+/g, ' ').trim();
-      await fetch(parsed.toString(), {
+      webhookRes = await fetch(parsed.toString(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: `New portfolio message from ${entry.name}: ${compactPreview}` }),
+        body: JSON.stringify({
+          text: `New portfolio message from *${entry.name}*: ${compactPreview}`,
+        }),
+        signal,
       });
-      return;
-    }
-
-    if (host.includes('discord.com') || host.includes('discordapp.com')) {
-      await fetch(parsed.toString(), {
+    } else if (host.includes('discord.com') || host.includes('discordapp.com')) {
+      webhookRes = await fetch(parsed.toString(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content: `**New Portfolio Message from ${entry.name}**\n${preview}` }),
+        signal,
       });
-      return;
+    } else {
+      webhookRes = await fetch(parsed.toString(), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          Title: `New Portfolio Message from ${entry.name}`,
+        },
+        body: preview,
+        signal,
+      });
     }
 
-    await fetch(parsed.toString(), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'text/plain; charset=utf-8',
-        Title: `New Portfolio Message from ${entry.name}`,
-      },
-      body: preview,
-    });
-  } catch {
-    // Non-fatal webhook dispatch
+    await webhookRes.text().catch(() => '');
+    if (!webhookRes.ok) {
+      console.warn(`[webhook] delivery failed with status ${webhookRes.status}`);
+    }
+  } catch (err) {
+    console.warn('[webhook] delivery error:', err instanceof Error ? err.message : 'unknown');
   }
 }
 
@@ -160,9 +175,11 @@ export function createApiApp(): express.Express {
         : null;
     try {
       const cleanQuestion = question.trim().slice(0, 600);
-      incrementMetric('copilotQueries', null, cleanQuestion.slice(0, 120));
-      const result = await answerPortfolioQuestion(question, documentContext);
-      addChatLog({
+      const [, result] = await Promise.all([
+        incrementMetric('copilotQueries', null, cleanQuestion.slice(0, 120)),
+        answerPortfolioQuestion(question, documentContext),
+      ]);
+      await addChatLog({
         question: documentContext?.fileName
           ? `${cleanQuestion} [Attached brief: ${documentContext.fileName}]`
           : cleanQuestion,
@@ -183,7 +200,7 @@ export function createApiApp(): express.Express {
         fileName: req.body?.fileName,
         fileBase64: req.body?.fileBase64,
       });
-      recordJdStats(result);
+      await recordJdStats(result);
       return res.status(200).json(result);
     } catch (err: any) {
       const status = err?.status || 500;
@@ -191,20 +208,26 @@ export function createApiApp(): express.Express {
     }
   });
 
-  app.get('/api/insights', (_req, res) => {
+  app.get('/api/insights', async (_req, res) => {
+    if (process.env.VERCEL && isUpstashConfigured()) {
+      await initStore();
+    }
     res.status(200).json(getRecruiterInsights());
   });
 
-  app.get('/api/analytics', (req, res) => {
+  app.get('/api/analytics', async (req, res) => {
+    if (process.env.VERCEL && isUpstashConfigured()) {
+      await initStore();
+    }
     const startDate = typeof req.query.startDate === 'string' ? req.query.startDate : undefined;
     const endDate = typeof req.query.endDate === 'string' ? req.query.endDate : undefined;
     res.status(200).json({ success: true, data: getAnalyticsDashboard(startDate, endDate) });
   });
 
-  app.post('/api/analytics', (req, res) => {
+  app.post('/api/analytics', async (req, res) => {
     const { metric, value, queryText } = req.body || {};
     if (typeof metric === 'string' && metric.trim()) {
-      incrementMetric(metric.trim(), typeof value === 'number' ? value : null, queryText);
+      await incrementMetric(metric.trim(), typeof value === 'number' ? value : null, queryText);
     }
     res.status(200).json({ success: true, data: getAnalyticsDashboard() });
   });
@@ -234,8 +257,10 @@ export function createApiApp(): express.Express {
     const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
     if (!prompt) return res.status(400).json({ error: 'Prompt is required' });
     try {
-      incrementMetric('sandboxExecutions');
-      const result = await runAgentSandbox(prompt);
+      const [, result] = await Promise.all([
+        incrementMetric('sandboxExecutions'),
+        runAgentSandbox(prompt),
+      ]);
       return res.status(200).json(result);
     } catch (err: any) {
       const status = err?.status || 500;
@@ -250,8 +275,10 @@ export function createApiApp(): express.Express {
       return res.status(400).json({ error: 'Scenario and question are required.' });
     }
     try {
-      incrementMetric('copilotQueries', null, question.slice(0, 120));
-      const result = await runInterviewSimulator(scenario, question);
+      const [, result] = await Promise.all([
+        incrementMetric('copilotQueries', null, question.slice(0, 120)),
+        runInterviewSimulator(scenario, question),
+      ]);
       return res.status(200).json(result);
     } catch (err: any) {
       const status = err?.status || 500;
@@ -527,17 +554,20 @@ export function createApiApp(): express.Express {
     });
   });
 
-  app.get('/api/feedback', (_req, res) => {
+  app.get('/api/feedback', async (_req, res) => {
+    if (process.env.VERCEL && isUpstashConfigured()) {
+      await refreshOwnerInboxFromUpstash();
+    }
     res.status(200).json({ items: listFeedback() });
   });
 
-  app.post('/api/feedback', (req, res) => {
+  app.post('/api/feedback', async (req, res) => {
     const { type, title, message } = req.body || {};
-    const entry = addFeedback({ type, title, message });
+    const entry = await addFeedback({ type, title, message });
     res.status(200).json({ success: true, entry });
   });
 
-  app.post('/api/contact', (req, res) => {
+  app.post('/api/contact', async (req, res) => {
     const rawName = req.body?.name;
     const rawMessage = req.body?.message;
 
@@ -556,13 +586,16 @@ export function createApiApp(): express.Express {
       return res.status(400).json({ error: 'Please provide a message (5–1500 characters).' });
     }
 
-    const saved = addContactMessage({ name, message });
-    incrementMetric('hireRequests');
-    void dispatchOptionalPushWebhook(saved);
+    const saved = await addContactMessage({ name, message });
+    await Promise.all([
+      incrementMetric('hireRequests'),
+      dispatchOptionalPushWebhook(saved),
+    ]);
     return res.status(200).json({ success: true, id: saved.id });
   });
 
   app.get('/api/admin/status', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.status(200).json(getAdminAuthStatus());
   });
 
@@ -591,9 +624,9 @@ export function createApiApp(): express.Express {
     });
   });
 
-  app.post('/api/admin/bootstrap', (req, res) => {
+  app.post('/api/admin/bootstrap', async (req, res) => {
     const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
-    const outcome = bootstrapAdminPasscode(passcode);
+    const outcome = await bootstrapAdminPasscode(passcode);
     if (!outcome.ok) {
       return res.status(outcome.status).json({ error: outcome.error });
     }
@@ -612,6 +645,7 @@ export function createApiApp(): express.Express {
 
   app.get('/api/contact/messages', requireAdmin, async (_req, res) => {
     await refreshOwnerInboxFromUpstash();
+    res.setHeader('Cache-Control', 'no-store');
     res.status(200).json({
       messages: listContactMessages(),
       chatLogs: listChatLogs(),
@@ -619,19 +653,19 @@ export function createApiApp(): express.Express {
     });
   });
 
-  app.patch('/api/contact/messages/:id', requireAdmin, (req, res) => {
+  app.patch('/api/contact/messages/:id', requireAdmin, async (req, res) => {
     const id = typeof req.params.id === 'string' ? req.params.id : '';
     const read = Boolean(req.body?.read);
-    const updated = markContactMessageRead(id, read);
+    const updated = await markContactMessageRead(id, read);
     if (!updated) {
       return res.status(404).json({ error: 'Message not found.' });
     }
     return res.status(200).json({ success: true, message: updated });
   });
 
-  app.delete('/api/contact/messages/:id', requireAdmin, (req, res) => {
+  app.delete('/api/contact/messages/:id', requireAdmin, async (req, res) => {
     const id = typeof req.params.id === 'string' ? req.params.id : '';
-    const removed = deleteContactMessage(id);
+    const removed = await deleteContactMessage(id);
     if (!removed) {
       return res.status(404).json({ error: 'Message not found.' });
     }
@@ -639,6 +673,7 @@ export function createApiApp(): express.Express {
   });
 
   app.post('/api/contact/summarize', requireAdmin, async (_req, res) => {
+    await refreshOwnerInboxFromUpstash();
     try {
       const digest = await summarizeInboxMessages(listContactMessages());
       return res.status(200).json(digest);
@@ -649,6 +684,7 @@ export function createApiApp(): express.Express {
   });
 
   app.post('/api/contact/draft-reply', requireAdmin, async (req, res) => {
+    await refreshOwnerInboxFromUpstash();
     const id = typeof req.body?.id === 'string' ? req.body.id : '';
     const found = getContactMessageById(id);
     if (!found) {
@@ -663,12 +699,15 @@ export function createApiApp(): express.Express {
     }
   });
 
-  app.get('/api/status', (_req, res) => {
+  app.get('/api/status', async (_req, res) => {
+    if (process.env.VERCEL && isUpstashConfigured()) {
+      await initStore();
+    }
     res.status(200).json(getStatus());
   });
 
-  app.post('/api/status', (req, res) => {
-    const saved = setStatus(req.body);
+  app.post('/api/status', async (req, res) => {
+    const saved = await setStatus(req.body);
     res.status(200).json({ success: true, status: saved });
   });
 

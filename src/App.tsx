@@ -101,8 +101,11 @@ export default function App() {
     }
   });
   const [incomingAlert, setIncomingAlert] = useState<{ id: string; name: string; message: string } | null>(null);
+  const [inboxSyncTick, setInboxSyncTick] = useState(0);
 
   const swRegRef = useRef<ServiceWorkerRegistration | null>(null);
+  const knownMessageIdsRef = useRef<Set<string> | null>(null);
+  const alertTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pushEnabledRef = useRef(pushEnabled);
   useEffect(() => {
     pushEnabledRef.current = pushEnabled;
@@ -130,6 +133,10 @@ export default function App() {
     if (swRegRef.current) return swRegRef.current;
     try {
       const reg = await navigator.serviceWorker.register('/sw.js');
+      await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((resolve) => setTimeout(resolve, 1500)),
+      ]);
       swRegRef.current = reg;
       return reg;
     } catch {
@@ -165,6 +172,34 @@ export default function App() {
       }
     },
     [ensureServiceWorker]
+  );
+
+  const notifyNewMessages = useCallback(
+    (newMessages: Array<{ id: string; name: string; message: string }>) => {
+      if (newMessages.length === 0) return;
+      const latest = newMessages[0];
+      setInboxSyncTick((t) => t + 1);
+      triggerAnalyticsRefresh();
+      setIncomingAlert({
+        id: String(latest.id || Date.now()),
+        name: String(latest.name),
+        message: String(latest.message),
+      });
+      if (alertTimerRef.current) clearTimeout(alertTimerRef.current);
+      alertTimerRef.current = setTimeout(() => setIncomingAlert(null), 9000);
+      if (pushEnabledRef.current) {
+        const title =
+          newMessages.length > 1
+            ? `${newMessages.length} new portfolio messages`
+            : `New message from ${latest.name}`;
+        const body =
+          newMessages.length > 1
+            ? `Latest from ${latest.name}: ${latest.message}`
+            : String(latest.message);
+        void triggerOwnerNotification(title, body);
+      }
+    },
+    [triggerAnalyticsRefresh, triggerOwnerNotification]
   );
 
   const handleTogglePush = useCallback(async () => {
@@ -314,17 +349,54 @@ export default function App() {
     };
   }, [triggerAnalyticsRefresh]);
 
-  // Authenticated SSE subscription for instant owner alerts & unread badge
+  // Authenticated hybrid SSE + serverless polling for instant owner alerts & unread badge
   useEffect(() => {
     if (!ownerToken) {
+      knownMessageIdsRef.current = null;
       setUnreadCount(0);
       setIncomingAlert(null);
       return;
     }
 
     void ensureServiceWorker();
+    let cancelled = false;
     const controller = new AbortController();
-    let alertTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const syncInboxMessages = async () => {
+      try {
+        const res = await fetch('/api/contact/messages', {
+          headers: { Authorization: `Bearer ${ownerToken}` },
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (res.status === 401) {
+          setOwnerToken(null);
+          return;
+        }
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        const list = Array.isArray(data?.messages) ? data.messages : [];
+        const unread = list.filter((m: { read?: boolean }) => !m.read).length;
+        setUnreadCount(unread);
+
+        const nextIds = new Set<string>(list.map((m: { id: string }) => String(m.id)));
+        if (knownMessageIdsRef.current === null) {
+          knownMessageIdsRef.current = nextIds;
+          return;
+        }
+
+        const arrived = list.filter(
+          (m: { id?: string; name?: string; message?: string }) =>
+            m?.id && m?.name && m?.message && !knownMessageIdsRef.current!.has(String(m.id))
+        );
+        knownMessageIdsRef.current = nextIds;
+        if (arrived.length > 0) {
+          notifyNewMessages(arrived);
+        }
+      } catch {
+        // Ignore abort or transient poll failure
+      }
+    };
 
     const connectStream = async () => {
       try {
@@ -344,7 +416,7 @@ export default function App() {
 
         while (true) {
           const { value, done } = await reader.read();
-          if (done) break;
+          if (done || cancelled) break;
           buffer += decoder.decode(value, { stream: true });
           const frames = buffer.split('\n\n');
           buffer = frames.pop() || '';
@@ -364,21 +436,21 @@ export default function App() {
               if (eventType === 'connected' && typeof payload?.unread === 'number') {
                 setUnreadCount(payload.unread);
               } else if (eventType === 'new_message' && payload?.name && payload?.message) {
-                setUnreadCount((c) => c + 1);
-                triggerAnalyticsRefresh();
-                setIncomingAlert({
-                  id: String(payload.id || Date.now()),
-                  name: String(payload.name),
-                  message: String(payload.message),
-                });
-                if (alertTimer) clearTimeout(alertTimer);
-                alertTimer = setTimeout(() => setIncomingAlert(null), 9000);
-                if (pushEnabledRef.current) {
-                  void triggerOwnerNotification(
-                    `New message from ${payload.name}`,
-                    String(payload.message)
-                  );
+                const msgId = String(payload.id || Date.now());
+                if (knownMessageIdsRef.current?.has(msgId)) continue;
+                if (!knownMessageIdsRef.current) {
+                  knownMessageIdsRef.current = new Set([msgId]);
+                } else {
+                  knownMessageIdsRef.current.add(msgId);
                 }
+                setUnreadCount((c) => c + 1);
+                notifyNewMessages([
+                  {
+                    id: msgId,
+                    name: String(payload.name),
+                    message: String(payload.message),
+                  },
+                ]);
               }
             } catch {
               // ignore malformed SSE JSON frame
@@ -386,17 +458,39 @@ export default function App() {
           }
         }
       } catch {
-        // AbortError or stream closed
+        // AbortError or stream closed (expected on serverless)
       }
     };
 
+    void syncInboxMessages();
     void connectStream();
 
-    return () => {
-      controller.abort();
-      if (alertTimer) clearTimeout(alertTimer);
+    const pollTimer = setInterval(() => {
+      if (!cancelled) void syncInboxMessages();
+    }, 10000);
+
+    const onFocusOrCheck = () => {
+      if (!cancelled && document.visibilityState !== 'hidden') {
+        void syncInboxMessages();
+      }
     };
-  }, [ownerToken, setOwnerToken, ensureServiceWorker, triggerAnalyticsRefresh, triggerOwnerNotification]);
+    window.addEventListener('focus', onFocusOrCheck);
+    document.addEventListener('visibilitychange', onFocusOrCheck);
+    window.addEventListener('owner-inbox-check', onFocusOrCheck);
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      clearInterval(pollTimer);
+      window.removeEventListener('focus', onFocusOrCheck);
+      document.removeEventListener('visibilitychange', onFocusOrCheck);
+      window.removeEventListener('owner-inbox-check', onFocusOrCheck);
+      if (alertTimerRef.current) {
+        clearTimeout(alertTimerRef.current);
+        alertTimerRef.current = null;
+      }
+    };
+  }, [ownerToken, setOwnerToken, ensureServiceWorker, notifyNewMessages]);
 
   return (
     <MotionConfig reducedMotion="user">
@@ -670,7 +764,10 @@ export default function App() {
         <MessageRajaModal
           isOpen={isMessageOpen}
           onClose={() => setIsMessageOpen(false)}
-          onMessageSent={triggerAnalyticsRefresh}
+          onMessageSent={() => {
+            triggerAnalyticsRefresh();
+            window.dispatchEvent(new CustomEvent('owner-inbox-check'));
+          }}
         />
         <OwnerInboxModal
           isOpen={isOwnerInboxOpen}
@@ -682,6 +779,7 @@ export default function App() {
           onTogglePush={handleTogglePush}
           onSendTestNotification={handleSendTestNotification}
           onUnreadCountChange={setUnreadCount}
+          syncTick={inboxSyncTick}
         />
         <MobileDrawer
           isOpen={isMobileMenuOpen}
