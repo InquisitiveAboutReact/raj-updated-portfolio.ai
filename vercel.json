@@ -35,7 +35,7 @@
       "destination": "/api/index.ts"
     },
     {
-      "source": "/((?!api/|robots\\.txt$|sitemap\\.xml$|llms\\.txt$).*)",
+      "source": "/((?!api/|robots\\.txt$|sitemap\\.xml$|llms\\.txt$|google0f29f1f896411ff9\\.html$).*)",
       "destination": "/index.html"
     }
   ]
