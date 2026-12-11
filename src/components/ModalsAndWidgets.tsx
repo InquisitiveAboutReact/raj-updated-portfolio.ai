@@ -424,6 +424,7 @@ export interface OwnerMessage {
   message: string;
   timestamp: string;
   read: boolean;
+  kind?: 'visitor' | 'model_failure';
 }
 
 export interface FeedbackItem {
@@ -440,6 +441,16 @@ export interface ChatLogItem {
   answer: string;
   timestamp: string;
   isFallback?: boolean;
+}
+
+export interface ModelFailureItem {
+  id: string;
+  feature: 'RAG ChatBot' | 'JD Matcher';
+  provider: string;
+  model: string;
+  error: string;
+  inputPreview: string;
+  timestamp: string;
 }
 
 /* ==================== Visitor Feedback Hub Modal (Public) ==================== */
@@ -626,8 +637,9 @@ export function OwnerInboxModal({
   const [inboxMessages, setInboxMessages] = useState<OwnerMessage[]>([]);
   const [inboxChats, setInboxChats] = useState<ChatLogItem[]>([]);
   const [inboxFeedback, setInboxFeedback] = useState<FeedbackItem[]>([]);
+  const [inboxFailures, setInboxFailures] = useState<ModelFailureItem[]>([]);
   const [inboxLoading, setInboxLoading] = useState(false);
-  const [inboxSubTab, setInboxSubTab] = useState<'messages' | 'chats' | 'feedback'>('messages');
+  const [inboxSubTab, setInboxSubTab] = useState<'messages' | 'chats' | 'feedback' | 'failures'>('messages');
   const [unreadOnly, setUnreadOnly] = useState(false);
 
   const [digestLoading, setDigestLoading] = useState(false);
@@ -676,6 +688,7 @@ export function OwnerInboxModal({
         setInboxMessages(list);
         setInboxChats(Array.isArray(data.chatLogs) ? data.chatLogs : []);
         setInboxFeedback(Array.isArray(data.feedback) ? data.feedback : []);
+        setInboxFailures(Array.isArray(data.modelFailures) ? data.modelFailures : []);
         onUnreadCountChange(list.filter((m: OwnerMessage) => !m.read).length);
       }
     } finally {
@@ -749,6 +762,21 @@ export function OwnerInboxModal({
         const nextList = inboxMessages.filter((m) => m.id !== id);
         setInboxMessages(nextList);
         onUnreadCountChange(nextList.filter((m) => !m.read).length);
+      }
+    } catch {
+      // ignore error
+    }
+  };
+
+  const handleClearFailures = async () => {
+    if (!authToken || inboxFailures.length === 0) return;
+    try {
+      const res = await fetch('/api/contact/failures', {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      if (res.ok) {
+        setInboxFailures([]);
       }
     } catch {
       // ignore error
@@ -1004,6 +1032,20 @@ export function OwnerInboxModal({
                     >
                       Feedback ({inboxFeedback.length})
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setInboxSubTab('failures')}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium cursor-pointer tabular-nums ${
+                        inboxSubTab === 'failures'
+                          ? 'bg-rose-600 dark:bg-rose-500 text-white font-semibold'
+                          : inboxFailures.length > 0
+                            ? 'border border-rose-300 dark:border-rose-400/40 bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                            : 'border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#111A2B] text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      <ShieldAlert className="h-3.5 w-3.5" />
+                      <span>Model Failures ({inboxFailures.length})</span>
+                    </button>
                     {inboxSubTab === 'messages' && (
                       <button
                         type="button"
@@ -1020,11 +1062,21 @@ export function OwnerInboxModal({
                   </div>
 
                   <div className="flex items-center gap-2">
+                    {inboxSubTab === 'failures' && inboxFailures.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleClearFailures}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 dark:border-rose-500/35 bg-rose-50 dark:bg-rose-500/10 px-2.5 py-1.5 text-xs font-medium text-rose-700 dark:text-rose-300 hover:bg-rose-100/70 cursor-pointer whitespace-nowrap"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        <span>Clear Log</span>
+                      </button>
+                    )}
                     {inboxSubTab === 'messages' && (
                       <button
                         type="button"
                         onClick={handleSummarizeInbox}
-                        disabled={digestLoading || inboxMessages.length === 0}
+                        disabled={digestLoading || inboxMessages.filter((m) => m.kind !== 'model_failure').length === 0}
                         className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 dark:border-cyan-400/40 bg-blue-50 dark:bg-cyan-400/10 px-2.5 py-1.5 text-xs font-medium text-blue-700 dark:text-cyan-300 hover:bg-blue-100/70 dark:hover:bg-cyan-400/20 disabled:opacity-50 cursor-pointer whitespace-nowrap"
                       >
                         <Sparkles className="h-3.5 w-3.5" />
@@ -1081,20 +1133,42 @@ export function OwnerInboxModal({
                           : 'No visitor messages submitted yet. Notes sent via "Message Raja" appear here immediately.'}
                       </div>
                     ) : (
-                      visibleMessages.map((msg) => (
+                      visibleMessages.map((msg) => {
+                        const isFailureAlert =
+                          msg.kind === 'model_failure' || msg.name.startsWith('[Model Alert]');
+                        return (
                         <div
                           key={msg.id}
                           className={`rounded-lg border p-3.5 space-y-2 transition-colors ${
                             msg.read
                               ? 'border-slate-200 dark:border-white/[0.06] bg-white dark:bg-[#0C121E]'
-                              : 'border-blue-300 dark:border-cyan-400/40 bg-blue-50/35 dark:bg-[#10192A]'
+                              : isFailureAlert
+                                ? 'border-rose-300 dark:border-rose-400/45 bg-rose-50/40 dark:bg-rose-500/10'
+                                : 'border-blue-300 dark:border-cyan-400/40 bg-blue-50/35 dark:bg-[#10192A]'
                           }`}
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                             <div className="flex items-center gap-2">
-                              <span className="font-semibold text-slate-900 dark:text-slate-100">{msg.name}</span>
+                              {isFailureAlert && (
+                                <ShieldAlert className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+                              )}
+                              <span
+                                className={`font-semibold ${
+                                  isFailureAlert
+                                    ? 'text-rose-700 dark:text-rose-300'
+                                    : 'text-slate-900 dark:text-slate-100'
+                                }`}
+                              >
+                                {msg.name}
+                              </span>
                               {!msg.read && (
-                                <span className="font-mono text-[11px] font-semibold text-blue-600 dark:text-cyan-300">
+                                <span
+                                  className={`font-mono text-[11px] font-semibold ${
+                                    isFailureAlert
+                                      ? 'text-rose-600 dark:text-rose-300'
+                                      : 'text-blue-600 dark:text-cyan-300'
+                                  }`}
+                                >
                                   · Unread
                                 </span>
                               )}
@@ -1118,15 +1192,17 @@ export function OwnerInboxModal({
                               <span>{msg.read ? 'Mark Unread' : 'Mark Read'}</span>
                             </button>
 
-                            <button
-                              type="button"
-                              onClick={() => handleDraftReply(msg.id)}
-                              disabled={draftLoadingId === msg.id}
-                              className="inline-flex items-center gap-1 rounded-md border border-blue-200 dark:border-cyan-400/35 bg-blue-50 dark:bg-cyan-400/10 px-2.5 py-1 text-[11px] font-medium text-blue-700 dark:text-cyan-300 hover:bg-blue-100/70 disabled:opacity-50 cursor-pointer"
-                            >
-                              <Sparkles className="h-3 w-3" />
-                              <span>{draftLoadingId === msg.id ? 'Drafting...' : 'Draft Reply'}</span>
-                            </button>
+                            {!isFailureAlert && (
+                              <button
+                                type="button"
+                                onClick={() => handleDraftReply(msg.id)}
+                                disabled={draftLoadingId === msg.id}
+                                className="inline-flex items-center gap-1 rounded-md border border-blue-200 dark:border-cyan-400/35 bg-blue-50 dark:bg-cyan-400/10 px-2.5 py-1 text-[11px] font-medium text-blue-700 dark:text-cyan-300 hover:bg-blue-100/70 disabled:opacity-50 cursor-pointer"
+                              >
+                                <Sparkles className="h-3 w-3" />
+                                <span>{draftLoadingId === msg.id ? 'Drafting...' : 'Draft Reply'}</span>
+                              </button>
+                            )}
 
                             <button
                               type="button"
@@ -1157,7 +1233,8 @@ export function OwnerInboxModal({
                             </div>
                           )}
                         </div>
-                      ))
+                        );
+                      })
                     )
                   ) : inboxSubTab === 'chats' ? (
                     inboxChats.length === 0 ? (
@@ -1194,6 +1271,42 @@ export function OwnerInboxModal({
                               {chat.answer}
                             </p>
                           </div>
+                        </div>
+                      ))
+                    )
+                  ) : inboxSubTab === 'failures' ? (
+                    inboxFailures.length === 0 ? (
+                      <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+                        No model failures recorded. If RAG ChatBot or JD Matcher encounters an API/model failure, alerts appear both here and in Messages.
+                      </div>
+                    ) : (
+                      inboxFailures.map((fail) => (
+                        <div
+                          key={fail.id}
+                          className="rounded-lg border border-rose-200 dark:border-rose-500/30 bg-white dark:bg-[#0C121E] p-3.5 space-y-2"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="inline-flex items-center gap-1 rounded bg-rose-100 dark:bg-rose-500/20 px-2 py-0.5 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                                <ShieldAlert className="h-3 w-3" />
+                                {fail.feature}
+                              </span>
+                              <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                                {fail.provider} · {fail.model}
+                              </span>
+                            </div>
+                            <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                              {new Date(fail.timestamp).toLocaleString()}
+                            </span>
+                          </div>
+                          <p className="rounded-md bg-rose-50/70 dark:bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-800 dark:text-rose-200 whitespace-pre-wrap">
+                            {fail.error}
+                          </p>
+                          {fail.inputPreview && (
+                            <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                              <span className="font-semibold">Visitor Input:</span> {fail.inputPreview}
+                            </p>
+                          )}
                         </div>
                       ))
                     )

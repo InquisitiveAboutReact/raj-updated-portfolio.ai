@@ -22,6 +22,8 @@ import {
   addChatLog,
   addContactMessage,
   addFeedback,
+  addModelFailureLog,
+  clearModelFailures,
   deleteContactMessage,
   getAnalyticsDashboard,
   getContactMessageById,
@@ -33,6 +35,7 @@ import {
   listChatLogs,
   listContactMessages,
   listFeedback,
+  listModelFailures,
   markContactMessageRead,
   recordJdStats,
   refreshOwnerInboxFromUpstash,
@@ -124,6 +127,37 @@ async function dispatchOptionalPushWebhook(entry: {
   }
 }
 
+async function notifyModelFailure(params: {
+  feature: 'RAG ChatBot' | 'JD Matcher';
+  provider: string;
+  model: string;
+  error: string;
+  inputPreview: string;
+}) {
+  const cleanInput = params.inputPreview.replace(/\s+/g, ' ').trim().slice(0, 180) || '(no input)';
+  const cleanError = params.error.replace(/\s+/g, ' ').trim().slice(0, 260) || 'Unknown model failure';
+  try {
+    await addModelFailureLog({
+      feature: params.feature,
+      provider: params.provider,
+      model: params.model,
+      error: cleanError,
+      inputPreview: cleanInput,
+    });
+    const savedAlert = await addContactMessage({
+      name: `[Model Alert] ${params.feature} Failed`,
+      message: `Model: ${params.model} (${params.provider})\nError: ${cleanError}\nInput: ${cleanInput}`,
+      kind: 'model_failure',
+    });
+    await dispatchOptionalPushWebhook(savedAlert);
+  } catch (alertErr) {
+    console.warn(
+      '[model-failure-alert] error:',
+      alertErr instanceof Error ? alertErr.message : 'unknown'
+    );
+  }
+}
+
 export function createApiApp(): express.Express {
   const app = express();
   app.use(express.json({ limit: '5mb' }));
@@ -175,20 +209,40 @@ export function createApiApp(): express.Express {
         : null;
     try {
       const cleanQuestion = question.trim().slice(0, 600);
-      const [, result] = await Promise.all([
+      const [, rawResult] = await Promise.all([
         incrementMetric('copilotQueries', null, cleanQuestion.slice(0, 120)),
         answerPortfolioQuestion(question, documentContext),
       ]);
+      const { failureDetail, ...publicResult } = rawResult as typeof rawResult & {
+        failureDetail?: { provider: string; model: string; error: string };
+      };
+      const logQuestion = documentContext?.fileName
+        ? `${cleanQuestion} [Attached brief: ${documentContext.fileName}]`
+        : cleanQuestion;
       await addChatLog({
-        question: documentContext?.fileName
-          ? `${cleanQuestion} [Attached brief: ${documentContext.fileName}]`
-          : cleanQuestion,
-        answer: typeof result.answer === 'string' ? result.answer : '',
-        isFallback: Boolean((result as { isFallback?: boolean }).isFallback),
+        question: logQuestion,
+        answer: typeof publicResult.answer === 'string' ? publicResult.answer : '',
+        isFallback: Boolean((publicResult as { isFallback?: boolean }).isFallback),
       });
-      return res.status(200).json(result);
+      if ((publicResult as { isFallback?: boolean }).isFallback) {
+        await notifyModelFailure({
+          feature: 'RAG ChatBot',
+          provider: failureDetail?.provider || 'Groq + Gemini',
+          model: failureDetail?.model || 'openai/gpt-oss-20b -> gemini-4-hydrogen',
+          error: failureDetail?.error || 'AI providers failed; fallback reply shown.',
+          inputPreview: logQuestion,
+        });
+      }
+      return res.status(200).json(publicResult);
     } catch (err: any) {
       const status = err?.status || 500;
+      await notifyModelFailure({
+        feature: 'RAG ChatBot',
+        provider: 'Groq + Gemini',
+        model: 'openai/gpt-oss-20b -> gemini-4-hydrogen',
+        error: err?.message || `HTTP ${status} failure`,
+        inputPreview: question.trim().slice(0, 180),
+      });
       return res.status(status).json({ error: err?.message || 'Unable to answer question right now.' });
     }
   });
@@ -204,6 +258,21 @@ export function createApiApp(): express.Express {
       return res.status(200).json(result);
     } catch (err: any) {
       const status = err?.status || 500;
+      const isUserInputRejection = status === 400 || status === 413 || status === 422;
+      if (!isUserInputRejection) {
+        const preview = req.body?.fileName
+          ? `Uploaded JD file: ${String(req.body.fileName)}`
+          : typeof req.body?.jd === 'string'
+            ? req.body.jd
+            : '';
+        await notifyModelFailure({
+          feature: 'JD Matcher',
+          provider: 'Gemini',
+          model: 'gemini-4-hydrogen -> gemini-3.1-flash-lite',
+          error: err?.message || `HTTP ${status} JD evaluation failure`,
+          inputPreview: preview,
+        });
+      }
       return res.status(status).json({ error: err?.message || 'Analysis failed. Please try again.' });
     }
   });
@@ -650,7 +719,13 @@ export function createApiApp(): express.Express {
       messages: listContactMessages(),
       chatLogs: listChatLogs(),
       feedback: listFeedback(),
+      modelFailures: listModelFailures(),
     });
+  });
+
+  app.delete('/api/contact/failures', requireAdmin, async (_req, res) => {
+    await clearModelFailures();
+    return res.status(200).json({ success: true });
   });
 
   app.patch('/api/contact/messages/:id', requireAdmin, async (req, res) => {
@@ -675,7 +750,8 @@ export function createApiApp(): express.Express {
   app.post('/api/contact/summarize', requireAdmin, async (_req, res) => {
     await refreshOwnerInboxFromUpstash();
     try {
-      const digest = await summarizeInboxMessages(listContactMessages());
+      const visitorMessages = listContactMessages().filter((m) => m.kind !== 'model_failure');
+      const digest = await summarizeInboxMessages(visitorMessages);
       return res.status(200).json(digest);
     } catch (err: any) {
       const status = err?.status || 500;

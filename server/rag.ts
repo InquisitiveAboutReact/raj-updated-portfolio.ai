@@ -57,6 +57,7 @@ async function callGroqChat(params: {
   systemInstruction: string;
   userPrompt: string;
   jsonMode?: boolean;
+  onFailure?: (reason: string) => void;
 }): Promise<string | null> {
   const rawKey = (process.env.GROQ_API_KEY || '').trim().replace(/^["']|["']$/g, '').trim();
   if (!rawKey) return null;
@@ -84,21 +85,29 @@ async function callGroqChat(params: {
 
       if (res.status === 404) {
         disabledGroqModels.add(model);
+        params.onFailure?.(`Groq (${model}): HTTP 404`);
         console.warn(`[groq] model "${model}" returned 404; switching to fallback.`);
         continue;
       }
-      if (!res.ok) return null;
+      if (!res.ok) {
+        params.onFailure?.(`Groq (${model}): HTTP ${res.status}`);
+        return null;
+      }
 
       const data = (await res.json()) as {
         choices?: Array<{ message?: { content?: string } }>;
       };
       const text = data?.choices?.[0]?.message?.content?.trim() || '';
-      if (!text) return null;
+      if (!text) {
+        params.onFailure?.(`Groq (${model}): Empty response`);
+        return null;
+      }
       if (params.jsonMode) {
         JSON.parse(text);
       }
       return text;
-    } catch {
+    } catch (err: any) {
+      params.onFailure?.(`Groq (${model}): ${err?.message || 'Request failed'}`);
       return null;
     }
   }
@@ -377,9 +386,11 @@ ${context}${
     : matches.map((m) => ({ id: m.id, category: m.category, score: m.score }));
 
   // 1) Primary: Groq Free Tier (if GROQ_API_KEY is configured)
+  const groqErrors: string[] = [];
   const groqAnswer = await callGroqChat({
     systemInstruction,
     userPrompt: `QUESTION: ${cleanQuestion}`,
+    onFailure: (reason) => groqErrors.push(reason),
   });
   if (groqAnswer) {
     return {
@@ -391,6 +402,7 @@ ${context}${
   }
 
   // 2) Fallback: Gemini (primary -> flash-lite with per-call timeouts)
+  let geminiErrorMsg = '';
   try {
     const ai = getAiClient();
     const response = await generateContentWithRetry(ai, {
@@ -410,8 +422,9 @@ ${context}${
         action: null,
       };
     }
-  } catch {
-    // Fall through cleanly to final graceful message
+    geminiErrorMsg = 'Gemini returned an empty answer.';
+  } catch (err: any) {
+    geminiErrorMsg = err?.message || 'Gemini request failed.';
   }
 
   // 3) Final graceful fallback message so visitors never hit a dead crash screen
@@ -422,6 +435,14 @@ ${context}${
     retrievedContext,
     action: null,
     isFallback: true,
+    failureDetail: {
+      provider: groqErrors.length > 0 ? 'Groq + Gemini' : 'Gemini',
+      model:
+        groqErrors.length > 0
+          ? `${getGroqModelCandidates()[0]} -> ${MODEL_NAME} / ${FALLBACK_MODEL_NAME}`
+          : `${MODEL_NAME} -> ${FALLBACK_MODEL_NAME}`,
+      error: [groqErrors.slice(-1)[0], geminiErrorMsg].filter(Boolean).join(' | '),
+    },
   };
 }
 

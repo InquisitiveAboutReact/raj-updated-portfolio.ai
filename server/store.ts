@@ -15,6 +15,7 @@ export interface ContactMessage {
   message: string;
   timestamp: string;
   read: boolean;
+  kind?: 'visitor' | 'model_failure';
 }
 
 export interface ChatLogEntry {
@@ -25,9 +26,20 @@ export interface ChatLogEntry {
   isFallback?: boolean;
 }
 
+export interface ModelFailureEntry {
+  id: string;
+  feature: 'RAG ChatBot' | 'JD Matcher';
+  provider: string;
+  model: string;
+  error: string;
+  inputPreview: string;
+  timestamp: string;
+}
+
 const DATA_DIR = path.resolve(process.cwd(), '.data');
 const MESSAGES_FILE = path.resolve(DATA_DIR, 'messages.json');
 const CHAT_LOGS_FILE = path.resolve(DATA_DIR, 'chat-logs.json');
+const MODEL_FAILURES_FILE = path.resolve(DATA_DIR, 'model-failures.json');
 
 /* ---------- Upstash Redis REST Persistence (Matches Vercel -> Upstash Schema) ---------- */
 
@@ -58,6 +70,7 @@ const LIVE_KEYS = {
   jdReqMissing: 'jd-stats:req-missing',
   messages: 'portfolio:messages',
   chatLogs: 'portfolio:chatLogs',
+  modelFailures: 'portfolio:modelFailures',
   adminHash: 'portfolio:admin_hash',
 } as const;
 
@@ -241,6 +254,39 @@ function savePersistedChatLogsLocally(items: ChatLogEntry[]) {
   }
 }
 
+function loadPersistedModelFailures(): ModelFailureEntry[] {
+  try {
+    if (!MODEL_FAILURES_FILE.startsWith(DATA_DIR + path.sep) || !fs.existsSync(MODEL_FAILURES_FILE)) {
+      return [];
+    }
+    const raw = fs.readFileSync(MODEL_FAILURES_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (f): f is ModelFailureEntry =>
+          Boolean(f) &&
+          typeof f.id === 'string' &&
+          typeof f.feature === 'string' &&
+          typeof f.error === 'string' &&
+          typeof f.timestamp === 'string'
+      )
+      .slice(0, 50);
+  } catch {
+    return [];
+  }
+}
+
+function savePersistedModelFailuresLocally(items: ModelFailureEntry[]) {
+  try {
+    if (!MODEL_FAILURES_FILE.startsWith(DATA_DIR + path.sep)) return;
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(MODEL_FAILURES_FILE, JSON.stringify(items.slice(0, 50), null, 2), 'utf8');
+  } catch {
+    // Non-fatal local persistence fallback
+  }
+}
+
 function parseFeedbackFromRedisList(rawList: unknown): FeedbackEntry[] {
   if (!Array.isArray(rawList)) return [];
   const parsedItems: FeedbackEntry[] = [];
@@ -280,6 +326,31 @@ function parseChatLogsFromRedisList(rawList: unknown): ChatLogEntry[] {
           answer: String(obj.answer),
           timestamp: String(obj.timestamp || new Date().toISOString()),
           isFallback: Boolean(obj.isFallback),
+        });
+      }
+    } catch {
+      // ignore non-JSON entry
+    }
+  }
+  return parsedItems.slice(0, 50);
+}
+
+function parseModelFailuresFromRedisList(rawList: unknown): ModelFailureEntry[] {
+  if (!Array.isArray(rawList)) return [];
+  const parsedItems: ModelFailureEntry[] = [];
+  for (const item of rawList) {
+    if (typeof item !== 'string') continue;
+    try {
+      const obj = JSON.parse(item);
+      if (obj && typeof obj.feature === 'string' && typeof obj.error === 'string') {
+        parsedItems.push({
+          id: String(obj.id || `fail_${parsedItems.length}`),
+          feature: obj.feature === 'JD Matcher' ? 'JD Matcher' : 'RAG ChatBot',
+          provider: String(obj.provider || 'AI Provider'),
+          model: String(obj.model || 'Unknown'),
+          error: String(obj.error),
+          inputPreview: String(obj.inputPreview || ''),
+          timestamp: String(obj.timestamp || new Date().toISOString()),
         });
       }
     } catch {
@@ -383,6 +454,7 @@ const jdInsightsState: JdInsightsState = {
 const feedbackEntries: FeedbackEntry[] = [];
 const contactMessages: ContactMessage[] = loadPersistedMessages();
 const chatLogs: ChatLogEntry[] = loadPersistedChatLogs();
+const modelFailureLogs: ModelFailureEntry[] = loadPersistedModelFailures();
 let globalStatus: { status: string; updatedAt: number; ttlHours: number } | null = null;
 let persistedAdminHash: string | null = null;
 
@@ -434,6 +506,7 @@ export async function initStore(): Promise<void> {
       ['HGETALL', LIVE_KEYS.jdReqMissing],
       ['LRANGE', LIVE_KEYS.feedback, 0, 49],
       ['LRANGE', LIVE_KEYS.chatLogs, 0, 49],
+      ['LRANGE', LIVE_KEYS.modelFailures, 0, 49],
     ]);
 
     if (!pipeRes) return;
@@ -540,6 +613,12 @@ export async function initStore(): Promise<void> {
     const parsedChats = parseChatLogsFromRedisList(pipeRes[6]?.result);
     if (parsedChats.length > 0) {
       chatLogs.splice(0, chatLogs.length, ...parsedChats);
+    }
+
+    // Hydrate Redis list portfolio:modelFailures
+    const parsedFailures = parseModelFailuresFromRedisList(pipeRes[7]?.result);
+    if (parsedFailures.length > 0) {
+      modelFailureLogs.splice(0, modelFailureLogs.length, ...parsedFailures);
     }
 
     if (rawGlobalStatus) {
@@ -916,6 +995,7 @@ export async function setStatus(next: { status: string; updatedAt: number; ttlHo
 export async function addContactMessage(entry: {
   name: string;
   message: string;
+  kind?: 'visitor' | 'model_failure';
 }): Promise<ContactMessage> {
   await refreshOwnerInboxFromUpstash();
   const item: ContactMessage = {
@@ -924,6 +1004,7 @@ export async function addContactMessage(entry: {
     message: entry.message,
     timestamp: new Date().toISOString(),
     read: false,
+    ...(entry.kind ? { kind: entry.kind } : {}),
   };
   contactMessages.unshift(item);
   if (contactMessages.length > 50) {
@@ -996,6 +1077,47 @@ export function listChatLogs() {
   return chatLogs.slice(0, 50);
 }
 
+export async function addModelFailureLog(entry: {
+  feature: 'RAG ChatBot' | 'JD Matcher';
+  provider: string;
+  model: string;
+  error: string;
+  inputPreview: string;
+}): Promise<ModelFailureEntry> {
+  const item: ModelFailureEntry = {
+    id: `fail_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    feature: entry.feature,
+    provider: entry.provider,
+    model: entry.model,
+    error: entry.error,
+    inputPreview: entry.inputPreview,
+    timestamp: new Date().toISOString(),
+  };
+  modelFailureLogs.unshift(item);
+  if (modelFailureLogs.length > 50) modelFailureLogs.length = 50;
+  savePersistedModelFailuresLocally(modelFailureLogs);
+
+  if (getUpstashConfig()) {
+    await upstashPipeline([
+      ['LPUSH', LIVE_KEYS.modelFailures, JSON.stringify(item)],
+      ['LTRIM', LIVE_KEYS.modelFailures, 0, 49],
+    ]);
+  }
+  return item;
+}
+
+export function listModelFailures() {
+  return modelFailureLogs.slice(0, 50);
+}
+
+export async function clearModelFailures(): Promise<void> {
+  modelFailureLogs.length = 0;
+  savePersistedModelFailuresLocally([]);
+  if (getUpstashConfig()) {
+    await upstashCommand(['DEL', LIVE_KEYS.modelFailures]);
+  }
+}
+
 export async function refreshOwnerInboxFromUpstash(): Promise<void> {
   if (!getUpstashConfig()) return;
   try {
@@ -1003,6 +1125,7 @@ export async function refreshOwnerInboxFromUpstash(): Promise<void> {
       ['GET', LIVE_KEYS.messages],
       ['LRANGE', LIVE_KEYS.chatLogs, 0, 49],
       ['LRANGE', LIVE_KEYS.feedback, 0, 49],
+      ['LRANGE', LIVE_KEYS.modelFailures, 0, 49],
     ]);
     if (!res) return;
 
@@ -1033,6 +1156,13 @@ export async function refreshOwnerInboxFromUpstash(): Promise<void> {
     const parsedFeedback = parseFeedbackFromRedisList(res[2]?.result);
     if (parsedFeedback.length > 0) {
       feedbackEntries.splice(0, feedbackEntries.length, ...parsedFeedback);
+    }
+
+    const parsedFailures = parseModelFailuresFromRedisList(res[3]?.result);
+    if (parsedFailures.length > 0) {
+      modelFailureLogs.splice(0, modelFailureLogs.length, ...parsedFailures);
+    } else if (Array.isArray(res[3]?.result) && res[3].result.length === 0) {
+      modelFailureLogs.length = 0;
     }
   } catch {
     // non-fatal sync error
