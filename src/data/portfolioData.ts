@@ -118,6 +118,7 @@ export const CERTIFICATIONS: CertificationItem[] = [
     issuer: 'Issued by Anthropic',
     year: 'Nov 2026',
     category: 'anthropic',
+    badgeUrl: 'https://www.credly.com/badges/232bf436-5120-4065-b0db-048cfe93d2e2/public_url',
   },
   {
     id: 'claude-dev-foundations',
@@ -126,6 +127,7 @@ export const CERTIFICATIONS: CertificationItem[] = [
     issuer: 'Issued by Anthropic',
     year: 'Nov 2026',
     category: 'anthropic',
+    badgeUrl: 'https://www.credly.com/badges/89596a38-4018-4e34-b5b1-2d179ce53fa6/public_url',
   },
   {
     id: 'claude-architect',
@@ -134,6 +136,7 @@ export const CERTIFICATIONS: CertificationItem[] = [
     issuer: 'Issued by Anthropic',
     year: '2026',
     category: 'anthropic',
+    badgeUrl: 'https://www.credly.com/badges/42bbffb4-58fb-488f-a0d3-23a2ed2c3abd/public_url',
   },
   {
     id: 'claude-associate',
@@ -142,6 +145,7 @@ export const CERTIFICATIONS: CertificationItem[] = [
     issuer: 'Issued by Anthropic',
     year: '2026',
     category: 'anthropic',
+    badgeUrl: 'https://www.credly.com/badges/4759eeed-ccb3-4f92-894b-bcbeafd8506b/public_url',
   },
   {
     id: 'oci-ai',

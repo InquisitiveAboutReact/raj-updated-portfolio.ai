@@ -1,0 +1,31 @@
+# Raja Chatterjee — Technical Delivery Leader & Enterprise AI Architect
+
+> 18+ years of global enterprise delivery leadership across Tata Consultancy Services (TCS), Cognizant, and IBM, specializing in GenAI/RAG/MCP systems, Scaled Agile (SAFe), Oracle Cloud Fusion HCM, high-throughput Payments, and React UI architecture.
+
+## Canonical URL
+- Portfolio: https://rajachatterjee.vercel.app/
+- CV (PDF): https://rajachatterjee.vercel.app/Raja_Chatterjee_CV.pdf
+
+## Verified Profiles & Credentials
+- LinkedIn: https://www.linkedin.com/in/rajachatterjee84/
+- GitHub: https://github.com/InquisitiveAboutReact
+- Credly Badges: https://www.credly.com/users/raja-chatterjee.cbb22572/badges/credly
+- Salesforce Trailblazer: https://www.salesforce.com/trailblazer/rajachatterjee2024
+
+## Key Certifications
+- Certified AI-Empowered SAFe Agilist (Scaled Agile, Inc., Dec 2026) — https://www.credly.com/badges/34462148-e595-4c02-be6c-59b0f2555444/public_url
+- Claude Certified Architect – Professional (Anthropic, Nov 2026) — https://www.credly.com/badges/232bf436-5120-4065-b0db-048cfe93d2e2/public_url
+- Claude Certified Developer – Foundations (Anthropic, Nov 2026) — https://www.credly.com/badges/89596a38-4018-4e34-b5b1-2d179ce53fa6/public_url
+- Claude Certified Architect – Foundations (Anthropic, 2026) — https://www.credly.com/badges/42bbffb4-58fb-488f-a0d3-23a2ed2c3abd/public_url
+- Claude Certified Associate – Foundations (Anthropic, 2026) — https://www.credly.com/badges/4759eeed-ccb3-4f92-894b-bcbeafd8506b/public_url
+- Oracle Cloud Infrastructure Certified Enterprise AI Professional (Oracle University, 2026)
+- Oracle Payroll Cloud Implementation Professional (Oracle University, 2026)
+- Oracle Global Human Resources Cloud Implementation Professional (Oracle University, 2025)
+- Microsoft AZ-300 Azure Architect Technologies (Microsoft, 2020)
+- ITIL Foundation Certificate in IT Service Management (AXELOS, 2015)
+
+## Published Engineering Articles (Medium)
+- Building a Production RAG Pipeline: https://medium.com/@i.gooner168/building-a-production-rag-pipeline-from-a-fake-chatbot-to-a-verified-resilient-ai-assistant-1c89dce279c4
+- Custom Portfolio MCP Server Debugging (Vercel vs Render): https://medium.com/@i.gooner168/why-my-portfolio-custom-mcp-server-failed-on-vercel-and-worked-on-render-a-debugging-log-across-d2cb2151a07a
+- Benchmarking n8n + Ollama vs TypeSafe AI JEV: https://medium.com/@i.gooner168/i-benchmarked-a-direct-llm-call-against-an-ai-agent-in-n8n-inspired-by-typesafe-ais-jev-a00281fa762e
+- Multi-Branch CI/CD & Vercel Build Conflicts: https://medium.com/@i.gooner168/technical-deep-dive-resolving-branch-conflicts-ci-build-failures-in-vercel-for-multi-branch-13a20ab27fe8?sharedUserId=i.gooner168
