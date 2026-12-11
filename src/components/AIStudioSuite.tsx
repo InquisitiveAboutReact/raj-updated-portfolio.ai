@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   ArrowRight,
+  BookOpen,
   Bot,
   Braces,
   Check,
@@ -39,8 +40,9 @@ import {
 } from 'lucide-react';
 import { PERSONA_CONFIGS, SAMPLE_JDS, type VisitorPersona } from '../data/portfolioData';
 import { EASE_OUT_EXPO, RevealBlock } from './MotionPrimitives';
+import ArchitectureEstimatorTab from './ArchitectureEstimatorTab';
 
-export type AIStudioTab = 'matcher' | 'copilot' | 'sandbox' | 'interview' | 'mcp';
+export type AIStudioTab = 'matcher' | 'copilot' | 'sandbox' | 'interview' | 'mcp' | 'arch';
 
 interface AIStudioSuiteProps {
   persona: VisitorPersona;
@@ -58,6 +60,7 @@ const TABS: Array<{ id: AIStudioTab; label: string; icon: React.ReactNode }> = [
   { id: 'sandbox', label: 'Agent Sandbox', icon: <Workflow className="h-3.5 w-3.5" /> },
   { id: 'interview', label: 'Interview Sim', icon: <MessageSquareCode className="h-3.5 w-3.5" /> },
   { id: 'mcp', label: 'MCP Explorer', icon: <Cpu className="h-3.5 w-3.5" /> },
+  { id: 'arch', label: 'Architecture Lab', icon: <BookOpen className="h-3.5 w-3.5" /> },
 ];
 
 export default function AIStudioSuite({
@@ -69,10 +72,12 @@ export default function AIStudioSuite({
   onAnalyticsUpdate,
   onOpenCV,
 }: AIStudioSuiteProps) {
+  const [localQueuedPrompt, setLocalQueuedPrompt] = useState<string | null>(null);
+
   return (
     <section id="ai-studio" className="border-b border-slate-200 dark:border-white/[0.08] py-16 transition-colors duration-200">
       <div className="mx-auto max-w-[1280px] px-6">
-        <RevealBlock className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+        <RevealBlock className="flex flex-col gap-5">
           <div>
             <div className="text-xs font-medium text-blue-600 dark:text-cyan-300">02. Interactive AI Workspace</div>
             <h2 className="font-display mt-2 text-balance text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-50 sm:text-4xl">
@@ -84,7 +89,7 @@ export default function AIStudioSuite({
           </div>
 
           <div
-            className="flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-100/80 dark:bg-[#0C121E] p-1"
+            className="flex flex-wrap items-center gap-1 self-start rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-100/80 dark:bg-[#0C121E] p-1"
             role="tablist"
             aria-label="AI Workspace tools"
           >
@@ -133,8 +138,11 @@ export default function AIStudioSuite({
               {activeTab === 'copilot' && (
                 <RAGCopilotPanel
                   persona={persona}
-                  queuedPrompt={queuedPrompt}
-                  onClearQueuedPrompt={onClearQueuedPrompt}
+                  queuedPrompt={queuedPrompt ?? localQueuedPrompt}
+                  onClearQueuedPrompt={() => {
+                    onClearQueuedPrompt();
+                    setLocalQueuedPrompt(null);
+                  }}
                   onAnalyticsUpdate={onAnalyticsUpdate}
                   onOpenCV={onOpenCV}
                 />
@@ -142,6 +150,14 @@ export default function AIStudioSuite({
               {activeTab === 'sandbox' && <AgentSandboxPanel onAnalyticsUpdate={onAnalyticsUpdate} />}
               {activeTab === 'interview' && <InterviewSimulatorPanel onAnalyticsUpdate={onAnalyticsUpdate} />}
               {activeTab === 'mcp' && <MCPExplorerPanel />}
+              {activeTab === 'arch' && (
+                <ArchitectureEstimatorTab
+                  onDiscussInCopilot={(prompt) => {
+                    setLocalQueuedPrompt(prompt);
+                    onTabChange('copilot');
+                  }}
+                />
+              )}
             </motion.div>
           </AnimatePresence>
         </RevealBlock>
