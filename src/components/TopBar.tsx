@@ -1,11 +1,12 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { FileText, Menu } from 'lucide-react';
+import { FileText, Menu, MessageSquare } from 'lucide-react';
 import { EASE_OUT_EXPO } from './MotionPrimitives';
 
 interface TopBarProps {
   activeSection: string;
   onOpenCV: () => void;
+  onOpenFeedback: () => void;
   onOpenMobileMenu: () => void;
 }
 
@@ -17,7 +18,7 @@ const NAV_ITEMS = [
   { id: 'experience', label: 'Experience' },
 ];
 
-export default function TopBar({ activeSection, onOpenCV, onOpenMobileMenu }: TopBarProps) {
+export default function TopBar({ activeSection, onOpenCV, onOpenFeedback, onOpenMobileMenu }: TopBarProps) {
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200 dark:border-white/[0.08] bg-white/90 dark:bg-[#06090F]/85 backdrop-blur-md transition-colors duration-200">
       <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-8 px-6 py-3.5">
@@ -56,8 +57,20 @@ export default function TopBar({ activeSection, onOpenCV, onOpenMobileMenu }: To
           })}
         </nav>
 
-        {/* Zone 3: Single primary action */}
-        <div className="flex items-center gap-3 shrink-0">
+        {/* Zone 3: Quick Feedback + Primary Action */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          <motion.button
+            type="button"
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.97 }}
+            transition={{ duration: 0.15 }}
+            onClick={onOpenFeedback}
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-blue-200 dark:border-cyan-400/35 bg-blue-50/75 dark:bg-cyan-400/10 px-3.5 py-2 text-xs font-semibold text-blue-700 dark:text-cyan-300 whitespace-nowrap shrink-0 transition-colors duration-150 hover:bg-blue-100/80 dark:hover:bg-cyan-400/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-cyan-300 cursor-pointer"
+          >
+            <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Feedback</span>
+          </motion.button>
+
           <motion.button
             type="button"
             whileHover={{ scale: 1.02 }}

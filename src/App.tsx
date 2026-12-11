@@ -500,6 +500,7 @@ export default function App() {
         <TopBar
           activeSection={activeSection}
           onOpenCV={handleOpenCV}
+          onOpenFeedback={() => setIsFeedbackOpen(true)}
           onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
         />
 
@@ -580,7 +581,7 @@ export default function App() {
           {/* Reaction Bar */}
           <section className="py-12">
             <div className="mx-auto max-w-[1280px] px-6">
-              <InlineReactionBar />
+              <InlineReactionBar onOpenFeedbackHub={() => setIsFeedbackOpen(true)} />
             </div>
           </section>
         </main>
@@ -621,9 +622,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setIsFeedbackOpen(true)}
-                  className="rounded-lg border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#0C121E] px-3 py-1.5 text-xs text-slate-700 dark:text-slate-200 hover:border-blue-500/40 dark:hover:border-cyan-400/40 cursor-pointer shadow-xs dark:shadow-none"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 dark:border-cyan-400/35 bg-blue-50/80 dark:bg-cyan-400/10 px-3.5 py-2 text-xs font-semibold text-blue-700 dark:text-cyan-300 hover:bg-blue-100/80 dark:hover:bg-cyan-400/20 cursor-pointer transition-colors"
                 >
-                  Feedback Hub
+                  <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Share Feedback</span>
                 </button>
               </div>
             </div>

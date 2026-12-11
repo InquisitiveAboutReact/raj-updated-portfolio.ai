@@ -17,8 +17,10 @@ import {
   RefreshCw,
   Send,
   ShieldAlert,
+  SlidersHorizontal,
   Sparkles,
   Sun,
+  ThumbsUp,
   Trash2,
   Upload,
   X,
@@ -1344,59 +1346,113 @@ export function OwnerInboxModal({
 
 /* ==================== Inline Quick Reaction Widget ==================== */
 
-export function InlineReactionBar() {
+export function InlineReactionBar({
+  onOpenFeedbackHub,
+}: {
+  onOpenFeedbackHub?: () => void;
+}) {
   const [selected, setSelected] = useState<string | null>(null);
   const [note, setNote] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
 
-  const reactions = ['Helpful & Clear', 'Great AI Tools', 'Needs Refinement'];
+  const reactions = [
+    {
+      label: 'Helpful & Clear',
+      icon: ThumbsUp,
+      activeClass:
+        'border-emerald-500/60 dark:border-emerald-400/60 bg-emerald-50 dark:bg-emerald-400/15 text-emerald-700 dark:text-emerald-300',
+    },
+    {
+      label: 'Great AI Tools',
+      icon: Sparkles,
+      activeClass:
+        'border-blue-600/60 dark:border-cyan-400/60 bg-blue-50 dark:bg-cyan-400/15 text-blue-700 dark:text-cyan-300',
+    },
+    {
+      label: 'Needs Refinement',
+      icon: SlidersHorizontal,
+      activeClass:
+        'border-amber-500/60 dark:border-amber-400/60 bg-amber-50 dark:bg-amber-400/15 text-amber-800 dark:text-amber-300',
+    },
+  ] as const;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selected) return;
-    await fetch('/api/feedback', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type: `Reaction: ${selected}`, message: note || selected }),
-    }).catch(() => {});
-    setSent(true);
-    setTimeout(() => {
-      setSent(false);
-      setSelected(null);
-      setNote('');
-    }, 2500);
+    if (!selected || submitting) return;
+    setSubmitting(true);
+    try {
+      await fetch('/api/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: `Reaction: ${selected}`, message: note || selected }),
+      }).catch(() => {});
+      setSent(true);
+      setTimeout(() => {
+        setSent(false);
+        setSelected(null);
+        setNote('');
+      }, 2500);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0C121E] p-6 shadow-2xs dark:shadow-none">
+    <div className="rounded-2xl border border-blue-200/80 dark:border-cyan-400/25 bg-gradient-to-br from-blue-50/70 via-white to-slate-50/70 dark:from-[#0E172A] dark:via-[#0C121E] dark:to-[#08101C] p-6 sm:p-7 shadow-sm dark:shadow-none">
       {sent ? (
-        <div className="text-center text-sm font-medium text-emerald-600 dark:text-emerald-400">
-          Thanks—your reaction was recorded.
+        <div className="flex items-center justify-center gap-2 py-2 text-sm font-semibold text-emerald-600 dark:text-emerald-400">
+          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+          <span>Thanks—your feedback was sent directly to Raja.</span>
         </div>
       ) : (
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">How useful is this AI portfolio &amp; analytics experience?</div>
-            <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">Select a quick reaction or leave an optional note.</div>
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-1">
+            <div className="text-xs font-semibold text-blue-600 dark:text-cyan-300">
+              Visitor Feedback
+            </div>
+            <h3 className="font-display text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+              How useful was this AI portfolio &amp; studio?
+            </h3>
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              Tap a quick reaction in one click, or open the Feedback Hub for feature ideas and bug reports.
+            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {reactions.map((r) => (
+          <div className="flex flex-wrap items-center gap-2.5">
+            {reactions.map(({ label, icon: Icon, activeClass }) => {
+              const isSelected = selected === label;
+              return (
+                <motion.button
+                  key={label}
+                  type="button"
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => setSelected(isSelected ? null : label)}
+                  className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                    isSelected
+                      ? activeClass
+                      : 'border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#111A2B] text-slate-700 dark:text-slate-200 hover:border-blue-400/60 dark:hover:border-cyan-400/45 shadow-2xs dark:shadow-none'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{label}</span>
+                </motion.button>
+              );
+            })}
+
+            {onOpenFeedbackHub && (
               <motion.button
-                key={r}
                 type="button"
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.97 }}
-                onClick={() => setSelected(r)}
-                className={`rounded-lg px-3.5 py-2 text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
-                  selected === r
-                    ? 'bg-blue-50 dark:bg-cyan-400/15 border border-blue-500/50 dark:border-cyan-400/50 text-blue-700 dark:text-cyan-300'
-                    : 'border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#111A2B] text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/20'
-                }`}
+                onClick={onOpenFeedbackHub}
+                className="inline-flex items-center gap-2 rounded-xl bg-blue-600 dark:bg-cyan-400 px-4 py-2.5 text-xs font-semibold text-white dark:text-slate-950 whitespace-nowrap cursor-pointer shadow-xs hover:bg-blue-700 dark:hover:bg-cyan-300 transition-colors"
               >
-                {r}
+                <MessageSquare className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Write Feedback</span>
               </motion.button>
-            ))}
+            )}
           </div>
         </div>
       )}
@@ -1409,20 +1465,22 @@ export function InlineReactionBar() {
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
             onSubmit={handleSubmit}
-            className="mt-4 flex flex-col gap-2 sm:flex-row border-t border-slate-200 dark:border-white/[0.06] pt-4"
+            className="mt-5 flex flex-col gap-2.5 sm:flex-row border-t border-blue-200/60 dark:border-white/[0.08] pt-4"
           >
             <input
               type="text"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder={`Optional note for "${selected}"...`}
-              className="min-w-0 flex-1 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#06090F] px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-600 dark:focus:border-cyan-400 focus:outline-none"
+              placeholder={`Add an optional note for "${selected}"...`}
+              className="min-w-0 flex-1 rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#06090F] px-3.5 py-2.5 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-600 dark:focus:border-cyan-400 focus:outline-none"
             />
             <button
               type="submit"
-              className="rounded-lg bg-blue-600 dark:bg-emerald-400 px-4 py-2 text-xs font-semibold text-white dark:text-slate-950 whitespace-nowrap cursor-pointer"
+              disabled={submitting}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 dark:bg-emerald-400 px-5 py-2.5 text-xs font-semibold text-white dark:text-slate-950 whitespace-nowrap cursor-pointer disabled:opacity-60"
             >
-              Submit Reaction
+              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{submitting ? 'Sending...' : 'Send Reaction'}</span>
             </button>
           </motion.form>
         )}
