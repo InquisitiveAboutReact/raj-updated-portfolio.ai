@@ -97,10 +97,20 @@ export interface CertificationItem {
   title: string;
   issuer: string;
   year: string;
-  category: 'anthropic' | 'oracle' | 'cloud';
+  category: 'anthropic' | 'oracle' | 'safe' | 'cloud';
+  badgeUrl?: string;
 }
 
 export const CERTIFICATIONS: CertificationItem[] = [
+  {
+    id: 'safe-ai-agilist',
+    image: '/assets/aistudio/certified-ai-empowered-safe-agilist_6c2bfaf1.png',
+    title: 'Certified AI-Empowered SAFe Agilist',
+    issuer: 'Scaled Agile, Inc.',
+    year: 'Dec 2026',
+    category: 'safe',
+    badgeUrl: 'https://www.credly.com/badges/34462148-e595-4c02-be6c-59b0f2555444/public_url',
+  },
   {
     id: 'claude-architect-pro',
     image: '/assets/CCAR-P.png',

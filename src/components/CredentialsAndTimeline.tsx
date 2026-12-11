@@ -5,7 +5,7 @@ import { CERTIFICATIONS, RAJA_PROFILE, TIMELINE_MILESTONES } from '../data/portf
 import { EASE_OUT_EXPO, RevealBlock, StaggerContainer, StaggerItem } from './MotionPrimitives';
 
 export default function CredentialsAndTimeline() {
-  const [certFilter, setCertFilter] = useState<'all' | 'anthropic' | 'oracle' | 'cloud'>('all');
+  const [certFilter, setCertFilter] = useState<'all' | 'anthropic' | 'oracle' | 'safe' | 'cloud'>('all');
 
   const visibleCerts =
     certFilter === 'all' ? CERTIFICATIONS : CERTIFICATIONS.filter((c) => c.category === certFilter);
@@ -19,15 +19,16 @@ export default function CredentialsAndTimeline() {
             <div>
               <div className="text-xs font-medium text-blue-600 dark:text-cyan-300">04. Verified Credentials</div>
               <h2 className="font-display mt-2 text-balance text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-50 sm:text-4xl">
-                Anthropic Claude, Oracle Enterprise AI &amp; Cloud Foundations.
+                Anthropic Claude, AI-Empowered SAFe, Oracle AI &amp; Cloud.
               </h2>
             </div>
 
             <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-100/80 dark:bg-[#0C121E] p-1">
               {(
                 [
-                  { id: 'all', label: 'All (9)' },
+                  { id: 'all', label: `All (${CERTIFICATIONS.length})` },
                   { id: 'anthropic', label: 'Anthropic Claude' },
+                  { id: 'safe', label: 'SAFe Agile' },
                   { id: 'oracle', label: 'Oracle Cloud' },
                   { id: 'cloud', label: 'Azure & ITIL' },
                 ] as const
@@ -98,6 +99,18 @@ export default function CredentialsAndTimeline() {
                       {cert.title}
                     </h3>
                   </div>
+
+                  {cert.badgeUrl && (
+                    <a
+                      href={cert.badgeUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-4 inline-flex items-center gap-1.5 border-t border-slate-200/80 dark:border-white/[0.06] pt-3 text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+                    >
+                      <span>Verify on Credly</span>
+                      <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </a>
+                  )}
                 </motion.article>
               ))}
             </AnimatePresence>

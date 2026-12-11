@@ -64,10 +64,16 @@ export const ALL_CHUNKS: KnowledgeChunk[] = [
     text: 'ITIL Foundation Certificate in IT Service Management (2015).',
   },
   {
+    id: 'cert-safe-ai-agilist',
+    category: 'certification',
+    keywords: ['safe', 'scaled agile', 'agilist', 'ai-empowered', 'agile', 'ai', '2026', 'certified', 'credly'],
+    text: 'Certified AI-Empowered SAFe Agilist (Dec 2026), issued by Scaled Agile, Inc. Public Credly URL: https://www.credly.com/badges/34462148-e595-4c02-be6c-59b0f2555444/public_url',
+  },
+  {
     id: 'cert-summary',
     category: 'certification',
-    keywords: ['certifications', 'certificates', 'credentials', 'badges', 'credly', 'anthropic', 'oracle', 'azure', 'itil'],
-    text: 'Raja Chatterjee holds multiple professional certifications: Oracle Global Human Resources Cloud 2025 Certified Implementation Professional, Oracle Payroll Cloud 2026 Certified Implementation Professional, Oracle Cloud Infrastructure (OCI) Certified Enterprise AI Professional (2026), Claude Certified Architect – Foundations (2026), Claude Certified Associate – Foundations (2026), Claude Certified Architect – Professional (Nov 2026, issued by Anthropic), Claude Certified Developer – Foundations (Nov 2026, issued by Anthropic), Microsoft AZ-300 Azure Architect Technologies (2020), and ITIL Foundation Certificate in IT Service Management (2015).',
+    keywords: ['certifications', 'certificates', 'credentials', 'badges', 'credly', 'anthropic', 'oracle', 'safe', 'scaled agile', 'azure', 'itil'],
+    text: 'Raja Chatterjee holds multiple professional certifications: Certified AI-Empowered SAFe Agilist (Dec 2026, issued by Scaled Agile, Inc.), Oracle Global Human Resources Cloud 2025 Certified Implementation Professional, Oracle Payroll Cloud 2026 Certified Implementation Professional, Oracle Cloud Infrastructure (OCI) Certified Enterprise AI Professional (2026), Claude Certified Architect – Foundations (2026), Claude Certified Associate – Foundations (2026), Claude Certified Architect – Professional (Nov 2026, issued by Anthropic), Claude Certified Developer – Foundations (Nov 2026, issued by Anthropic), Microsoft AZ-300 Azure Architect Technologies (2020), and ITIL Foundation Certificate in IT Service Management (2015).',
   },
 
   // Skills
@@ -131,9 +137,9 @@ export const ALL_CHUNKS: KnowledgeChunk[] = [
     id: 'skill-agile-scrum',
     category: 'skill',
     tier: 'primary',
-    lastUsed: 2021,
-    keywords: ['agile', 'scrum', 'scrum master', 'safe', 'jira', 'confluence', 'mural', 'kanban'],
-    text: 'Agile delivery and Scrum. Experienced in Agile and Scaled Agile (SAFe) methodologies. Served as Technical Scrum Master and Manager of Projects in 2019-2021, running Agile teams with JIRA, Confluence and MURAL, and using Kanban. Holds no formal Agile certification. Last used: 2021.',
+    lastUsed: 2026,
+    keywords: ['agile', 'scrum', 'scrum master', 'safe', 'ai-empowered', 'scaled agile', 'jira', 'confluence', 'mural', 'kanban'],
+    text: 'Agile delivery, Scaled Agile (SAFe), and Scrum. Holds Certified AI-Empowered SAFe Agilist certification (Dec 2026, Scaled Agile, Inc.). Served as Technical Scrum Master and Manager of Projects in 2019-2021, running Agile teams with JIRA, Confluence and MURAL, and using Kanban. Last used: 2026.',
   },
   {
     id: 'skill-oracle-hcm',
