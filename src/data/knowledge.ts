@@ -66,8 +66,8 @@ export const ALL_CHUNKS: KnowledgeChunk[] = [
   {
     id: 'cert-safe-ai-agilist',
     category: 'certification',
-    keywords: ['safe', 'scaled agile', 'agilist', 'ai-empowered', 'agile', 'ai', '2026', 'certified', 'credly'],
-    text: 'Certified AI-Empowered SAFe Agilist (Dec 2026), issued by Scaled Agile, Inc. Public Credly URL: https://www.credly.com/badges/34462148-e595-4c02-be6c-59b0f2555444/public_url',
+    keywords: ['safe', 'scaled agile', 'agilist', 'safe agilist', 'ai-empowered', 'ai empowered', 'agile', 'ai', '2026', 'certified', 'credly'],
+    text: 'Certified AI-Empowered SAFe Agilist (AI Empowered SAFe Agilist, Dec 2026), issued by Scaled Agile, Inc. Public Credly URL: https://www.credly.com/badges/34462148-e595-4c02-be6c-59b0f2555444/public_url',
   },
   {
     id: 'cert-summary',
@@ -82,8 +82,8 @@ export const ALL_CHUNKS: KnowledgeChunk[] = [
     category: 'Leadership',
     tier: 'primary',
     lastUsed: 2026,
-    keywords: ['delivery', 'program management', 'leadership', 'global teams', 'agile', 'safe', 'risk', 'velocity', 'stakeholder'],
-    text: 'Raja is a Technical Delivery Leader with 18+ years of experience. He specializes in Program Management, Technical Project Leadership, and Managing Global Distributed Teams. He is an expert in Agile and Scaled Agile (SAFe) methodologies, focusing on delivery risk summarization and team velocity. Last used: 2026.',
+    keywords: ['delivery', 'program management', 'leadership', 'global teams', 'agile', 'safe', 'safe agilist', 'ai empowered', 'risk', 'velocity', 'stakeholder'],
+    text: 'Raja is a Technical Delivery Leader with 18+ years of experience and a Certified AI-Empowered SAFe Agilist (Dec 2026). He specializes in Program Management, Technical Project Leadership, and Managing Global Distributed Teams. He is an expert in Agile and Scaled Agile (SAFe) methodologies, focusing on delivery risk summarization and team velocity. Last used: 2026.',
   },
   {
     id: 'skill-tech-stack',
@@ -138,8 +138,8 @@ export const ALL_CHUNKS: KnowledgeChunk[] = [
     category: 'skill',
     tier: 'primary',
     lastUsed: 2026,
-    keywords: ['agile', 'scrum', 'scrum master', 'safe', 'ai-empowered', 'scaled agile', 'jira', 'confluence', 'mural', 'kanban'],
-    text: 'Agile delivery, Scaled Agile (SAFe), and Scrum. Holds Certified AI-Empowered SAFe Agilist certification (Dec 2026, Scaled Agile, Inc.). Served as Technical Scrum Master and Manager of Projects in 2019-2021, running Agile teams with JIRA, Confluence and MURAL, and using Kanban. Last used: 2026.',
+    keywords: ['agile', 'scrum', 'scrum master', 'safe', 'safe agilist', 'ai-empowered', 'ai empowered', 'scaled agile', 'jira', 'confluence', 'mural', 'kanban'],
+    text: 'AI-Empowered SAFe Agilist (AI Empowered SAFe Agilist), Scaled Agile (SAFe), Agile delivery, and Scrum. Holds Certified AI-Empowered SAFe Agilist certification (Dec 2026, Scaled Agile, Inc.). Served as Technical Scrum Master and Manager of Projects in 2019-2021, running Agile teams with JIRA, Confluence and MURAL, and using Kanban. Last used: 2026.',
   },
   {
     id: 'skill-oracle-hcm',

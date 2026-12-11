@@ -84,7 +84,7 @@ export const RAJA_PROFILE = {
     'UI Architecture, React & Micro-Frontend Strategies',
     'Node.js, Express & Full-Stack Cloud Delivery',
     'Docker, Kubernetes & n8n/Ollama Agentic Workflows',
-    'SAFe Agile Program Delivery & Stakeholder Governance',
+    'AI-Empowered SAFe Agilist & Scaled Agile Delivery Governance',
     'CI/CD Governance & Multi-Branch Deployment',
   ],
   summary:
