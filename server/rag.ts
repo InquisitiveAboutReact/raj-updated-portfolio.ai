@@ -6,7 +6,8 @@ import { PERSONA_CONFIGS, type VisitorPersona } from '../src/data/portfolioData.
 import { normaliseKeyword } from './requirements.ts';
 
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL_NAME = (process.env.GROQ_MODEL || 'llama-3.3-70b-versatile').trim();
+const GROQ_FALLBACK_MODELS = ['openai/gpt-oss-20b', 'llama-3.1-8b-instant', 'llama-3.3-70b-versatile'];
+const disabledGroqModels = new Set<string>();
 const MODEL_NAME = 'gemini-4-hydrogen';
 const FALLBACK_MODEL_NAME = 'gemini-3.1-flash-lite';
 const GROQ_TIMEOUT_MS = 8500;
@@ -43,6 +44,15 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   ]);
 }
 
+function getGroqModelCandidates(): string[] {
+  const configured = (process.env.GROQ_MODEL || '').trim().replace(/^["']|["']$/g, '').trim();
+  const ordered = configured
+    ? [configured, ...GROQ_FALLBACK_MODELS]
+    : [...GROQ_FALLBACK_MODELS];
+  const unique = Array.from(new Set(ordered)).filter((m) => m && !disabledGroqModels.has(m));
+  return unique.length > 0 ? unique : ['openai/gpt-oss-20b'];
+}
+
 async function callGroqChat(params: {
   systemInstruction: string;
   userPrompt: string;
@@ -51,39 +61,48 @@ async function callGroqChat(params: {
   const rawKey = (process.env.GROQ_API_KEY || '').trim().replace(/^["']|["']$/g, '').trim();
   if (!rawKey) return null;
 
-  try {
-    const res = await fetch(GROQ_ENDPOINT, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${rawKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: GROQ_MODEL_NAME,
-        messages: [
-          { role: 'system', content: params.systemInstruction },
-          { role: 'user', content: params.userPrompt },
-        ],
-        temperature: 0.2,
-        max_tokens: 1200,
-        ...(params.jsonMode ? { response_format: { type: 'json_object' } } : {}),
-      }),
-      signal: AbortSignal.timeout(GROQ_TIMEOUT_MS),
-    });
+  for (const model of getGroqModelCandidates()) {
+    try {
+      const res = await fetch(GROQ_ENDPOINT, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${rawKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: 'system', content: params.systemInstruction },
+            { role: 'user', content: params.userPrompt },
+          ],
+          temperature: 0.2,
+          max_tokens: 1200,
+          ...(params.jsonMode ? { response_format: { type: 'json_object' } } : {}),
+        }),
+        signal: AbortSignal.timeout(GROQ_TIMEOUT_MS),
+      });
 
-    if (!res.ok) return null;
-    const data = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    const text = data?.choices?.[0]?.message?.content?.trim() || '';
-    if (!text) return null;
-    if (params.jsonMode) {
-      JSON.parse(text);
+      if (res.status === 404) {
+        disabledGroqModels.add(model);
+        console.warn(`[groq] model "${model}" returned 404; switching to fallback.`);
+        continue;
+      }
+      if (!res.ok) return null;
+
+      const data = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const text = data?.choices?.[0]?.message?.content?.trim() || '';
+      if (!text) return null;
+      if (params.jsonMode) {
+        JSON.parse(text);
+      }
+      return text;
+    } catch {
+      return null;
     }
-    return text;
-  } catch {
-    return null;
   }
+  return null;
 }
 
 function parseGeminiError(err: any): {
